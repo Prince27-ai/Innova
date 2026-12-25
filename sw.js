@@ -1,5 +1,5 @@
 /* Voice Launcher — service worker (offline + install) */
-const CACHE = 'voice-launcher-v2';
+const CACHE = 'voice-launcher-v4';
 const FILES = [
   './',
   './index.html',

@@ -192,6 +192,8 @@ function runCommand(raw) {
 const ANDROID_APPS = {
   youtube: 'com.google.android.youtube',
   whatsapp: 'com.whatsapp',
+  instagram: 'com.instagram.android',
+  facebook: 'com.facebook.katana',
   flipkart: 'com.flipkart.android',
   amazon: 'in.amazon.mShop.android.shopping',
   meesho: 'com.meesho.supply',

@@ -25,6 +25,77 @@ function parseCommand(raw) {
   // aakhir ka . ! ? bhi hatao (voice me aa jata hai)
   const cmd = text.replace(/\s+/g, ' ').replace(/[.!?]+$/, '');
 
+  // ---- Shopping search: "search shirt on flipkart" ----
+  const shops = {
+    flipkart: 'https://www.flipkart.com/search?q=',
+    amazon: 'https://www.amazon.in/s?k=',
+    meesho: 'https://www.meesho.com/search?q=',
+    youtube: 'https://www.youtube.com/results?search_query='
+  };
+  const shop = cmd.match(/^(?:search|find|dhundo|dhoondo) (.+?) (?:on|in|pe|par) (flipkart|flip kart|amazon|meesho|mesho|youtube|you tube)$/);
+  if (shop) {
+    const key = shop[2].replace(' ', '').replace('mesho', 'meesho').replace('meeesho', 'meesho');
+    return { type: key, url: shops[key] + encodeURIComponent(shop[1]) };
+  }
+
+  // ---- Call: "call prince" ----
+  const call = cmd.match(/^(?:call|phone) ([a-z]+)(?: (?:ko|kar|kr|karo))?$/);
+  if (call) {
+    const num = loadContacts()[call[1]];
+    if (!num) return { type: 'need', info: 'Pehle likho: save ' + call[1] + ' 10-digit-number' };
+    return { type: 'call', url: 'tel:+' + num };
+  }
+
+  // ---- Email save: "save email prince abc@gmail.com" ----
+  const saveMail = cmd.match(/^save email ([a-z]+) (\S+@\S+\.\S+)$/);
+  if (saveMail) return { type: 'savemail', name: saveMail[1], email: saveMail[2] };
+
+  // ---- Gmail inbox: "check emails" ----
+  if (/^(?:check|open|show) (?:my )?(?:e ?mails?|gmail|inbox)$/.test(cmd)) {
+    return { type: 'gmail', url: 'https://mail.google.com' };
+  }
+
+  // ---- Email likho: "email prince hello" ----
+  const mail = (raw || '').trim().replace(/[.!?]+$/, '').match(/^(?:send\s+)?(?:an\s+)?e-?mail\s+(?:to\s+)?([a-z]+),?(?:\s+(.+))?$/i);
+  if (mail) {
+    const to = loadContacts()['mail:' + mail[1].toLowerCase()] || '';
+    return { type: 'email', url: 'mailto:' + to + '?body=' + encodeURIComponent(mail[2] || '') };
+  }
+
+  // ---- Number save karo: "save prince 9876543210" ----
+  const save = cmd.match(/^save (?:contact |number )?([^\s,]+),? ([+\d][\d\s-]{8,})$/);
+  if (save) {
+    let num = save[2].replace(/\D/g, '');
+    if (num.length === 10) num = '91' + num;
+    return { type: 'save', name: save[1], number: num };
+  }
+
+  // ---- WhatsApp message: "message prince hello" ----
+  const msg = (raw || '').trim().replace(/[.!?]+$/, '').match(
+    /^(?:open\s+whats\s?app,?\s+(?:and\s+|then\s+)?)?(?:send\s+)?(?:a\s+)?(?:message|massage|msg)\s+(?:to\s+)?([^\s,]+),?\s+(.+)$/i);
+  if (msg) {
+    const name = msg[1].toLowerCase();
+    const body = msg[2].replace(/^["'“]+|["'”]+$/g, '');
+    const num = loadContacts()[name] || '';
+    return {
+      type: 'message',
+      url: 'https://wa.me/' + num + '?text=' + encodeURIComponent(body)
+    };
+  }
+
+  // ---- Websites: "open github website" ----
+  const sites = {
+    github: 'https://github.com',
+    instagram: 'https://www.instagram.com',
+    facebook: 'https://www.facebook.com',
+    gmail: 'https://mail.google.com'
+  };
+  const site = cmd.match(/(?:open|kholo|khol) (git ?hub|instagram|facebook|gmail)(?: website)?$/);
+  if (site) {
+    const key = site[1].replace(' ', '');
+    return { type: key, url: sites[key] };
+  }
+
   // ---- YouTube ----
   if (/(open|kholo|khol|start)\s*(youtube|you tube|yt)/.test(cmd) ||
       /(youtube|you tube)\s*(kholo|khol|open)/.test(cmd)) {
@@ -82,6 +153,11 @@ function parseCommand(raw) {
   return { type: 'unknown' };
 }
 
+/* ---------- contacts (sirf is phone me save) ---------- */
+function loadContacts() {
+  try { return JSON.parse(localStorage.getItem('vl_contacts') || '{}'); } catch (e) { return {}; }
+}
+
 /* ---------- run command ---------- */
 function runCommand(raw) {
   const parsed = parseCommand(raw);
@@ -89,10 +165,78 @@ function runCommand(raw) {
     setStatus('Samajh nahi aaya: "' + raw + '" — try "open YouTube" ya "search on Google"', 'err');
     return;
   }
+  if (parsed.type === 'need') {
+    setStatus(parsed.info, 'err');
+    return;
+  }
+  if (parsed.type === 'savemail') {
+    const c = loadContacts();
+    c['mail:' + parsed.name] = parsed.email;
+    localStorage.setItem('vl_contacts', JSON.stringify(c));
+    setStatus(parsed.name + ' ka email save ho gaya', 'ok');
+    return;
+  }
+  if (parsed.type === 'save') {
+    const c = loadContacts();
+    c[parsed.name] = parsed.number;
+    localStorage.setItem('vl_contacts', JSON.stringify(c));
+    setStatus(parsed.name + ' ka number save ho gaya', 'ok');
+    return;
+  }
   setStatus('Opening ' + parsed.type + '…', 'ok');
   addHistory(raw, parsed.type);
-  // naya tab me kholo (call me bhi theek chalta hai)
-  window.open(parsed.url, '_blank');
+  openTarget(parsed);
+}
+
+/* ---------- phone app me kholo ---------- */
+const ANDROID_APPS = {
+  youtube: 'com.google.android.youtube',
+  whatsapp: 'com.whatsapp',
+  flipkart: 'com.flipkart.android',
+  amazon: 'in.amazon.mShop.android.shopping',
+  meesho: 'com.meesho.supply',
+  gmail: 'com.google.android.gm',
+  message: 'com.whatsapp',
+  maps: 'com.google.android.apps.maps',
+  google: 'com.google.android.googlequicksearchbox'
+};
+
+// Android ke liye special "intent" link banata hai.
+// App na mile to website khulti hai.
+function appLink(parsed) {
+  const pkg = ANDROID_APPS[parsed.type];
+  if (!pkg || !/Android/i.test(navigator.userAgent)) return null;
+  const fallback = ';S.browser_fallback_url=' + encodeURIComponent(parsed.url) + ';end';
+  if (parsed.type === 'whatsapp') {
+    return 'intent://send/#Intent;scheme=whatsapp;package=' + pkg + fallback;
+  }
+  return 'intent://' + parsed.url.replace('https://', '') +
+    '#Intent;scheme=https;package=' + pkg + fallback;
+}
+
+function openTarget(parsed) {
+  const link = appLink(parsed);
+  if (!link) {
+    // browser popup rok de to tap karne wala link kaam aayega
+    const w = document.createElement('a');
+    w.href = parsed.url;
+    w.target = '_blank';
+    w.textContent = 'Tap karke ' + parsed.type + ' kholo';
+    w.style.cssText = 'color:inherit;font-weight:bold;text-decoration:underline';
+    statusEl.textContent = '';
+    statusEl.appendChild(w);
+    window.open(parsed.url, '_blank');
+    return;
+  }
+  // Chrome kabhi voice ke baad app khud nahi kholta,
+  // isliye tap karne wala link bhi dikhate hain.
+  const a = document.createElement('a');
+  a.href = link;
+  a.textContent = 'Tap karke ' + parsed.type + ' app kholo';
+  a.style.cssText = 'color:inherit;font-weight:bold;text-decoration:underline';
+  statusEl.textContent = '';
+  statusEl.appendChild(a);
+  window.location.href = link;
 }
 
 /* ---------- history ---------- */

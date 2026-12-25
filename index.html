@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#111827">
+<title>Innova</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <h1 class="title">Innova</h1>
+    <p class="subtitle">By Prince</p>
+    <p class="subtitle">Bolo ya likho — "open YouTube", "search on Google"</p>
+
+    <div class="mic-wrap">
+      <button id="micBtn" class="mic-btn" aria-label="Start voice input">
+        <span class="mic-icon">🎤</span>
+      </button>
+      <p id="micHint" class="mic-hint">Tap to speak</p>
+    </div>
+
+    <form id="cmdForm" class="cmd-form" autocomplete="off">
+      <input id="cmdInput" class="cmd-input" type="text"
+             placeholder="Type: open YouTube" aria-label="Command" />
+      <button type="submit" class="go-btn">Go</button>
+    </form>
+
+    <p id="status" class="status" role="status"></p>
+
+    <ul id="history" class="history"></ul>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
